@@ -1,0 +1,43 @@
+name: AI Daily News Push
+
+on:
+  schedule:
+    # 每天北京时间 08:55 推送（UTC 00:55，避开整点高峰调度拥堵）
+    - cron: '55 0 * * *'
+  workflow_dispatch:  # 支持手动触发
+
+permissions:
+  contents: write  # 允许自动提交每日 archive/ 归档并保持定时任务长期活跃
+
+jobs:
+  fetch-and-push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt 2>/dev/null || true
+
+      - name: Fetch news, summarize and push to WeChat
+        env:
+          SERVER_CHAN_KEY: ${{ secrets.SERVER_CHAN_KEY }}
+          # 大模型中文翻译与一句话点评（支持 Gemini / DeepSeek / 智谱 / 硅基流动 / OpenAI / OpenRouter 等）
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_BASE_URL: ${{ secrets.LLM_BASE_URL }}
+          LLM_MODEL: ${{ secrets.LLM_MODEL }}
+        run: python fetch_news.py
+
+      - name: Archive daily digest
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add archive/
+          if ! git diff --cached --quiet; then
+            git commit -m "docs: archive AI daily news $(TZ=Asia/Shanghai date +%Y-%m-%d)"
+            git push
+          fi
